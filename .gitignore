@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+node_modules/
+contracts/artifacts/
+contracts/cache/
+app/dist/
+.env
+.env.testnet
+.env.*
+contracts/deployments/local.json
+watcher/node_modules

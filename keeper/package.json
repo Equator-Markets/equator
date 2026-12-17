@@ -1,0 +1,15 @@
+{
+  "name": "equator-keeper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node keeper.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ethers": "^6.17.0"
+  }
+}

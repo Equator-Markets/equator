@@ -1,0 +1,33 @@
+name: contracts
+
+on:
+  pull_request:
+    paths: ["contracts/**", "keeper/**", "watcher/**", ".github/workflows/contracts.yml"]
+  push:
+    branches: [main, credit-contracts]
+    paths: ["contracts/**", "keeper/**", "watcher/**", ".github/workflows/contracts.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            contracts/package-lock.json
+            keeper/package-lock.json
+            watcher/package-lock.json
+      - run: npm ci
+      # one contract test signs prices with keeper/keeper.mjs, so the keeper needs its packages
+      - run: npm ci && npm test
+        working-directory: keeper
+      - run: npm ci && npm test
+        working-directory: watcher
+      # the unit tests include the size check (all four contracts under 24,576 bytes)
+      - run: npm test

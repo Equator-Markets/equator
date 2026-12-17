@@ -1,0 +1,15 @@
+{
+  "name": "equator-watcher",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node watcher.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ethers": "^6.17.0"
+  }
+}

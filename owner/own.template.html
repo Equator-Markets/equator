@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="referrer" content="no-referrer">
+<title>Equator: the owner's page</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#0d0f12;color:#e8e8e8;display:flex;justify-content:center;padding:48px 16px;margin:0}
+main{max-width:520px;width:100%}h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 6px}p{color:#a8adb5;margin:0 0 16px}
+button{width:100%;padding:14px;font-size:17px;border:0;border-radius:10px;background:#3b82f6;color:#fff;cursor:pointer;margin-bottom:12px}
+button:disabled{background:#2a2f37;color:#777;cursor:default}
+ul{list-style:none;padding:0;margin:8px 0 0}li{padding:10px 12px;background:#161a20;border-radius:8px;margin-bottom:8px;font-size:14px}
+code{font-size:12px;color:#9aa3ad;word-break:break-all}.ok{color:#4ade80}.wait{color:#fbbf24}.err{color:#f87171}
+[hidden]{display:none}
+</style></head><body><main>
+<h1>Equator: the owner's page</h1>
+<p id="intro"></p>
+<div id="problems"></div>
+<button id="connect">Connect wallet</button>
+<div id="msg" role="status"></div>
+<section id="mine" hidden>
+<h2>Accept ownership</h2>
+<p>The contracts of the live deployment (built into this page from production.json). Your wallet asks once for each one that is waiting for you. Each moves 0 HYPE. In the wallet, check that the call is acceptOwnership() and the address is the one listed here.</p>
+<button id="accept" disabled>Accept ownership</button>
+<ul id="list"></ul>
+</section>
+<section id="oldsec" hidden>
+<h2>Pause the old contracts</h2>
+<p>Contracts that earlier deployments left behind. Pausing stops new offers, new loans, new collateral and deposits there. Repaying, cancelling and withdrawing keep working. On Credit it also stops liquidations, so pause it once its loans are closed. A contract that is still waiting for your wallet is accepted first. A price contract has no pause and is only accepted. The owner can unpause.</p>
+<button id="pause" disabled>Pause the old contracts</button>
+<ul id="old"></ul>
+</section>
+<section id="tlsec" hidden>
+<h2>Owner calls through the timelock</h2>
+<p>The four contracts are owned by the timelock, and the owner reaches them only through it. The calls below take effect at once: the stops, and their way back. This page sends none of them. Make each in the Safe's Transaction Builder: the timelock's address as the contract, the data as custom data, value 0. Anything else (a listing, a feed, a limit, a rate, a fee) waits 24 hours between schedule and execute: write those with contracts/scripts/owner-batch.js, which reads the chain first.</p>
+<ul id="tlset"></ul>
+<ul id="tl"></ul>
+</section>
+<section id="safesec" hidden>
+<h2>Owner is a Safe</h2>
+<p>When the owner is a Safe (a multisig), this page cannot send for it. Make each call below in the Safe's Transaction Builder instead: the address as the contract, the data as custom data, value 0. Only the calls the lists above mark as waiting are needed (connect any wallet to see them). Check in the Safe that each one is to the address shown here.</p>
+<ul id="safe"></ul>
+</section>
+<script>
+// A static page (audit L-06): it is not served by the keeper host. owner/build.mjs writes the live set, the contracts
+// earlier deployments left behind and the owner's wallet into it from contracts/deployments/production.json, and pins
+// this script by hash in the Content-Security-Policy above. The page can send exactly two calls, acceptOwnership()
+// and pause(), and only to the addresses built into it: see send().
+const PAGE = Object.freeze(__PAGE__);
+const C = PAGE.contracts || {};
+const TL = (PAGE.timelock || "").toLowerCase(); // with a timelock, C is the timelock alone and SET the four it owns
+const SET = PAGE.set || C;
+const OLD = (PAGE.old || []).map((o) => ({ ...o, pause: o.pause !== false })); // a price contract comes with pause: false
+const OWNER = (PAGE.owner || "").toLowerCase();
+const CHAIN = { chainId: "0x1863d", chainName: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: ["https://rpc.elysium.kinetiq.xyz"] };
+const SEL = Object.freeze({ owner: "0x8da5cb5b", pending: "0xe30c3978", accept: "0x79ba5097", pause: "0x8456cb59", paused: "0x5c975abb", prices: "0xd3419bf3" });
+// the only calls this page may ask the wallet to sign: address -> selectors
+const ALLOWED = new Map();
+for (const a of Object.values(C)) ALLOWED.set(a.toLowerCase(), new Set([SEL.accept]));
+for (const o of OLD) ALLOWED.set(o.address.toLowerCase(), new Set(o.pause ? [SEL.accept, SEL.pause] : [SEL.accept]));
+Object.freeze(ALLOWED);
+const $ = (id) => document.getElementById(id);
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+// the chain answers in lower case: the owner's wallet is shown as it is written at the top of the page
+const who = (a) => short(a === OWNER ? PAGE.owner : a);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const say = (cls, text) => ($("msg").innerHTML = text ? `<p class="${cls}">${esc(text)}</p>` : "");
+const li = (name, a, cls, state) => `<li><b>${esc(name)}</b>: <span class="${cls}">${esc(state)}</span><br><code>${esc(a)}</code></li>`;
+let me = "";
+let busy = false;
+// how many times the wallet will ask, said on the button
+const asks = (n) => (n ? ` (${n} confirmation${n === 1 ? "" : "s"})` : "");
+
+const read = async (to, data) => {
+  try {
+    const r = await ethereum.request({ method: "eth_call", params: [{ to, data }, "latest"] });
+    return typeof r === "string" && r.length === 66 ? r : null; // an address with no contract answers "0x"
+  } catch {
+    return null; // PriceModule has no paused(): a revert is an answer too
+  }
+};
+const addrOf = (word) => (word ? "0x" + word.slice(-40).toLowerCase() : "");
+async function stateOf(a) {
+  const [o, p, z] = await Promise.all([read(a, SEL.owner), read(a, SEL.pending), read(a, SEL.paused)]);
+  return { owner: addrOf(o), pending: addrOf(p), paused: z ? /[1-9a-f]/i.test(z.slice(2)) : null };
+}
+const gasPrice = async () => {
+  // half as much again as the chain asks, and never under 1 gwei
+  try {
+    const p = (BigInt(await ethereum.request({ method: "eth_gasPrice" })) * 3n) / 2n;
+    return "0x" + (p > 1000000000n ? p : 1000000000n).toString(16);
+  } catch {
+    return "0x3b9aca00";
+  }
+};
+const send = async (to, data) => {
+  if (!ALLOWED.get(String(to).toLowerCase())?.has(data)) throw new Error("Refused: this page only sends acceptOwnership() and pause() to the contracts it lists.");
+  const chain = await ethereum.request({ method: "eth_chainId" });
+  if (String(chain).toLowerCase() !== CHAIN.chainId) throw new Error("The wallet is not on Elysium (chain 99901). Switch it and try again.");
+  return ethereum.request({ method: "eth_sendTransaction", params: [{ from: me, to, value: "0x0", data, gas: "0x186a0", gasPrice: await gasPrice() }] });
+};
+/** The built-in set must still be one deployment on this chain: Credit and Pool read their prices from the PriceModule listed. */
+async function checkSet() {
+  const want = (SET.PriceModule || "").toLowerCase();
+  for (const name of ["Credit", "Pool"]) {
+    if (!SET[name]) continue;
+    const got = addrOf(await read(SET[name], SEL.prices));
+    if (got !== want) return `${name} ${SET[name]} reads its prices from ${got || "nothing"}, not the PriceModule ${SET.PriceModule} this page lists. This page is out of date or the wallet is on another chain: do not accept anything here.`;
+  }
+  return null;
+}
+const until = async (done, tries = 30, ms = 2000) => {
+  for (let i = 0; i < tries; i++) {
+    if (await done()) return true;
+    await new Promise((r) => setTimeout(r, ms));
+  }
+  return false;
+};
+
+let setProblem = null;
+/** The contracts of the live set. Returns how many are not this wallet's yet, and how many it can accept. */
+async function refreshMine() {
+  let left = 0, todo = 0;
+  const rows = [];
+  for (const [name, a] of Object.entries(C)) {
+    const s = await stateOf(a);
+    if (!s.owner) rows.push(li(name, a, "err", "could not read"));
+    else if (s.owner === me) rows.push(li(name, a, "ok", "yours ✓"));
+    else if (s.pending === me) { rows.push(li(name, a, "wait", "waiting for you to accept")); todo++; }
+    else rows.push(li(name, a, "err", `owned by ${who(s.owner)}, and not handed to this wallet`));
+    if (s.owner !== me) left++;
+  }
+  $("list").innerHTML = rows.join("");
+  // with a timelock: each of the four must be the timelock's, or accepting the timelock gives the owner less than the page says
+  if (TL) {
+    const own = [];
+    for (const [name, a] of Object.entries(SET)) {
+      const s = await stateOf(a);
+      const ok = s.owner === TL;
+      if (!ok && !setProblem) setProblem = `${name} ${a} is owned by ${s.owner || "nobody this page could read"}, not by the timelock ${PAGE.timelock}. Do not accept the timelock from this page.`;
+      own.push(li(name, a, ok ? "ok" : "err", ok ? "owned by the timelock ✓" : s.owner ? `owned by ${who(s.owner)}, not the timelock` : "could not read"));
+    }
+    $("tlset").innerHTML = own.join("");
+    if (setProblem) $("problems").innerHTML = `<p class="err">${esc(setProblem)}</p>`;
+  }
+  $("accept").disabled = busy || !todo || !!setProblem;
+  $("accept").textContent = "Accept ownership" + asks(todo);
+  return { left, todo };
+}
+/**
+ * What this wallet can still do for one old contract: accept it (it is waiting for this wallet), pause it (it is
+ * not paused, and this wallet owns it or is about to). A price contract has no pause.
+ */
+function planOld(o, s) {
+  const mine = s.owner === me, handed = !mine && s.pending === me;
+  return { mine, handed, accept: handed, pause: o.pause && s.paused === false && (mine || handed) };
+}
+/** The contracts earlier deployments left behind. Returns how many confirmations this wallet still has to give. */
+async function refreshOld() {
+  let todo = 0;
+  const rows = [];
+  for (const o of OLD) {
+    const s = await stateOf(o.address);
+    if (!s.owner || (o.pause && s.paused === null)) { rows.push(li(o.name, o.address, "err", "could not read")); continue; }
+    const p = planOld(o, s);
+    todo += (p.accept ? 1 : 0) + (p.pause ? 1 : 0);
+    const state = !o.pause ? "it has no pause" : s.paused ? "paused ✓" : "not paused";
+    if (p.mine) rows.push(li(o.name, o.address, p.pause ? "wait" : "ok", o.pause ? state : "yours ✓ (it has no pause)"));
+    else if (p.handed) rows.push(li(o.name, o.address, "wait", (o.pause ? state + ", and " : "") + (p.pause ? "waiting for you to accept it first" : "waiting for you to accept")));
+    else rows.push(li(o.name, o.address, o.pause && s.paused ? "ok" : "err", o.pause ? (s.paused ? `paused ✓. Owned by ${who(s.owner)}` : `not paused. Owned by ${who(s.owner)}: only that wallet can pause it`) : `owned by ${who(s.owner)}, and not handed to this wallet`));
+  }
+  $("old").innerHTML = rows.join("");
+  $("pause").disabled = busy || !todo;
+  $("pause").textContent = "Pause the old contracts" + asks(todo);
+  return todo;
+}
+/** Both lists again. `announce` says so when every contract this keeper runs on is this wallet's. */
+async function refreshAll(announce) {
+  if (!me) return;
+  const n = Object.keys(C).length;
+  const mine = n ? await refreshMine() : { left: 0, todo: 0 };
+  if (OLD.length) await refreshOld();
+  if (announce && n && !mine.left) say("ok", n === 1 ? "The contract is yours." : `All ${n} contracts are yours.`);
+}
+
+function idle() {
+  $("intro").textContent = (OWNER ? `Connect the owner wallet (${short(PAGE.owner)}) on Elysium.` : "Connect the owner wallet on Elysium.") + " Nothing on this page moves HYPE or tokens.";
+  const problems = PAGE.problems || [];
+  // with a problem, say what the service is doing: "deploying to mainnet" and "waiting for env vars" call for different things
+  $("problems").innerHTML = problems.map((t) => `<p class="err">${esc(t)}</p>`).join("") + (problems.length && PAGE.stage ? `<p>The service says: ${esc(PAGE.stage)}</p>` : "");
+  $("mine").hidden = !Object.keys(C).length;
+  $("oldsec").hidden = !OLD.length;
+  // the calls for a Safe owner: the same two calls, to the same built-in addresses, for the Safe to make itself
+  const calls = [...Object.entries(C).map(([n, a]) => [n, a, SEL.accept, "acceptOwnership()"]), ...OLD.flatMap((o) => [[o.name, o.address, SEL.accept, "acceptOwnership(), only if it is waiting"], ...(o.pause ? [[o.name, o.address, SEL.pause, "pause()"]] : [])])];
+  $("safe").innerHTML = calls.map(([n, a, d, what]) => `<li><b>${esc(n)}</b>: ${esc(what)}<br>to <code>${esc(a)}</code><br>data <code>${esc(d)}</code></li>`).join("");
+  $("safesec").hidden = !calls.length;
+  $("tl").innerHTML = (PAGE.calls || []).map((c) => `<li><b>${esc(c.name)}</b>: ${esc(c.what)}<br>to <code>${esc(c.to)}</code><br>data <code>${esc(c.data)}</code></li>`).join("");
+  $("tlset").innerHTML = TL ? Object.entries(SET).map(([n, a]) => li(n, a, "wait", "connect to check")).join("") : "";
+  $("tlsec").hidden = !TL;
+  $("connect").hidden = !Object.keys(C).length && !OLD.length;
+  $("list").innerHTML = Object.entries(C).map(([n, a]) => li(n, a, "wait", "connect to check")).join("");
+  $("old").innerHTML = OLD.map((o) => li(o.name, o.address, "wait", "connect to check")).join("");
+}
+async function connected(a) {
+  me = (a || "").toLowerCase();
+  if (!me) { $("connect").textContent = "Connect wallet"; $("connect").disabled = false; idle(); return; }
+  $("connect").textContent = `Connected ${short(a)} ✓`;
+  $("connect").disabled = true;
+  setProblem = await checkSet();
+  if (setProblem) $("problems").innerHTML = `<p class="err">${esc(setProblem)}</p>`;
+  const other = OWNER && me !== OWNER;
+  say(other ? "wait" : "", other ? `This is not the owner wallet (${short(PAGE.owner)}). Switch to it in your wallet. With this wallet you can only act on what is its own.` : "");
+  await refreshAll(!other);
+}
+$("connect").onclick = async () => {
+  if (!window.ethereum) return say("err", "No wallet found in this browser. Open this page in the browser that has the owner wallet (MetaMask, for one).");
+  try {
+    const [a] = await ethereum.request({ method: "eth_requestAccounts" });
+    try { await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN.chainId }] }); }
+    catch (e) { if (e.code === 4902) await ethereum.request({ method: "wallet_addEthereumChain", params: [CHAIN] }); else throw e; }
+    await connected(a);
+  } catch (e) { say("err", e.message || e); }
+};
+if (window.ethereum && ethereum.on) ethereum.on("accountsChanged", (accs) => { if (me && !busy) connected(accs[0]); });
+
+$("accept").onclick = async () => {
+  busy = true; $("accept").disabled = true; $("pause").disabled = true;
+  try {
+    for (const [name, a] of Object.entries(C)) {
+      const s = await stateOf(a);
+      if (s.owner === me || s.pending !== me) continue; // already this wallet's, or not handed to it: the call would only fail
+      say("wait", `Confirm ${name} in your wallet…`);
+      await send(a, SEL.accept);
+    }
+    say("wait", "Sent. Checking…");
+    // still busy while the chain confirms: the button must not come back and send the same acceptances twice
+    const done = await until(async () => !(await refreshMine()).todo);
+    busy = false;
+    if (done) { say("", ""); await refreshAll(true); }
+    else { say("wait", "Not confirmed yet. Reload the page in a minute to see where it stands."); await refreshAll(false); }
+  } catch (e) { busy = false; say("err", e.message || e); await refreshAll(false); }
+};
+$("pause").onclick = async () => {
+  busy = true; $("accept").disabled = true; $("pause").disabled = true;
+  try {
+    for (const o of OLD) {
+      const s = await stateOf(o.address);
+      if (!s.owner || (o.pause && s.paused === null)) continue;
+      const p = planOld(o, s);
+      if (p.accept) {
+        say("wait", `Confirm accepting ${o.name} in your wallet…`);
+        await send(o.address, SEL.accept);
+        if (p.pause) {
+          // only the owner can pause: wait for the acceptance to land, or the pause would fail
+          say("wait", `Waiting for ${o.name} to become yours…`);
+          if (!(await until(async () => (await stateOf(o.address)).owner === me))) throw new Error(`${o.name} is not yours yet. Wait a little and click Pause again.`);
+        }
+      }
+      if (p.pause) {
+        say("wait", `Confirm pausing ${o.name} in your wallet…`);
+        await send(o.address, SEL.pause);
+      }
+    }
+    say("wait", "Sent. Checking…");
+    const done = await until(async () => !(await refreshOld()));
+    busy = false;
+    say(done ? "ok" : "wait", done ? "Done: nothing is left to pause or accept here." : "Not confirmed yet. Reload the page in a minute to see where it stands.");
+    await refreshAll(false);
+  } catch (e) { busy = false; say("err", e.message || e); await refreshAll(false); }
+};
+idle();
+</script></main></body></html>

@@ -1,0 +1,15 @@
+{
+  "chainId": 99901,
+  "rehearsal": true,
+  "note": "Mainnet rehearsal with worthless test tokens, 1 Dec 2026. All scenarios passed.",
+  "credit": "0xF23024783359D526BeF464AfcF1D1A66F8d82Ced",
+  "pool": "0x241EBc191646C0634BCb8F8eC6523830ea7b477a",
+  "priceModule": "0xe95CA04039a45239C5eE2EFCC9BA62Da7c063Cc8",
+  "tUSDC": "0xAa2F032D03562e659510D24Cd7B588B88DA8dDf6",
+  "tHYPE": "0x1F93ea68fE4789E0CF032FbfA606a7354Af8a1ba",
+  "hypeTwap": "0x3250868853c4f83dBE199E0F51116f4CEEbA687A",
+  "usdcTwap": "0xC8ED40EaE9abb5F72619A7994eb04e11fDd04743",
+  "keeper": "0x24Bc95b382bfCD90aD0c96E6C932C5f8D3449764",
+  "owner": "0xd7BE71F583DC6Caa4C114F3a59C0F6B2e6ae174c",
+  "fromBlock": 14653202
+}

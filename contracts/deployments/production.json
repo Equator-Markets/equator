@@ -1,0 +1,144 @@
+{
+  "chainId": 99901,
+  "production": true,
+  "credit": "0xF030306705DF1071d08e79B455429349D57DbB30",
+  "pool": "0xA8b7eD9FD786fae1d5Bc3086b3fBdbb6DF3eF8Aa",
+  "priceModule": "0x1D39a32c70188822a0367dE74042fE3C00548885",
+  "otc": "0xF113AC31F8F02589E3C15459239bAd435b39d878",
+  "tokens": {
+    "USDC": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+    "WHYPE": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+    "KNTQ": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+    "MONTRA": "0x063f7cc5339f92a5fd7baf3d22233044fda1f327"
+  },
+  "feeds": {
+    "USDC": "0x2FbeCf9CbaE5eD176751671669d28970E17F884F",
+    "WHYPE": "0xC77ebe5af6Dc3f5183f26779aE25124393963Aa7",
+    "KNTQ": "0x42b86EB78E7c7cCc78068Ebcc148328b59B71ba2"
+  },
+  "keeper": "0x24Bc95b382bfCD90aD0c96E6C932C5f8D3449764",
+  "feeRecipient": "0x14cac467e259218aDFcf30b69a98d1CB3d89B035",
+  "pendingOwner": "0xCA194075e37Dd89dab0ac11a7adc569cd05855Ec",
+  "owner": "0xCA194075e37Dd89dab0ac11a7adc569cd05855Ec",
+  "ownerNote": "3-of-4 Safe; the PriceModule, Credit, Pool and OTC deployed on 16 December 2026 (audit 3, fix plan v7, PR 49) were deployed with it as the pending owner; it accepts them, and the 14 December set stays paused",
+  "deployer": "0xd7BE71F583DC6Caa4C114F3a59C0F6B2e6ae174c",
+  "fromBlock": 25579617,
+  "poolFromBlock": 25579617,
+  "keeperTokens": [
+    {
+      "address": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+      "hl": "HYPE",
+      "market": "perp"
+    },
+    {
+      "address": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+      "hl": "KNTQ",
+      "market": "spot"
+    },
+    {
+      "address": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+      "hl": "USDC",
+      "market": "usd"
+    }
+  ],
+  "replaces": {
+    "credit": "0x803327CC24Cf24cC32f944f7138A07b8B418a28c",
+    "pool": "0xC2C4150D89055DA0Ec17db9D9FAb82ad87352a0D",
+    "priceModule": "0x2eebc614a77103E35DDb01e586806374BB57cdda",
+    "otc": "0x9648eA9dC4ED086DC3DcfC22ffD9a42ebba88B6a"
+  },
+  "earlier": [
+    {
+      "kind": "Credit",
+      "address": "0x8E70F919897dc362C18E77773BCc60660b5FC0f9"
+    },
+    {
+      "kind": "Pool",
+      "address": "0xf97441056bb1B01f550D0911C2631294A8a1681a"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x64299C80D66546895EF296ffB2651f37E4D3C9e0"
+    },
+    {
+      "kind": "Pool",
+      "address": "0xd978CF629BcFb98305d49d2745e1dEb191a5c558"
+    },
+    {
+      "kind": "Pool",
+      "address": "0x084e5c66809EB6e82f037d7895b24dBd7EDfd099"
+    },
+    {
+      "kind": "Credit",
+      "address": "0x296Ed465311013091B74E8f5F090b7aB05Baa2E4"
+    },
+    {
+      "kind": "Pool",
+      "address": "0x141850000fe1D402D601B434D7a68728c0Ec89f0"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0xa7B1F237086bF10fA6a64467f5b7e474b8195BC9"
+    },
+    {
+      "kind": "Credit",
+      "address": "0xEcaEe349382dd7B796103cDe3E2dd91F65d33403"
+    },
+    {
+      "kind": "Pool",
+      "address": "0xe6F73eDAe76877017b15b44C97949E194141Ae44"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x3466A833701B0aB1FB45C84EbBd26d65b686C106"
+    },
+    {
+      "kind": "Credit",
+      "address": "0xf96104905B0c1e1Ec87173b6d320968a3e47547f"
+    },
+    {
+      "kind": "Pool",
+      "address": "0x486707D94f91f201B28eEdc3C10A9ca7bC3E9Ff7"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x1eDcabd9099027F9c219Ee5D74D18f9c77186905"
+    },
+    {
+      "kind": "Credit",
+      "address": "0xbb531F8CAa571E662b1e32e616c2b1a707402b1F"
+    },
+    {
+      "kind": "Pool",
+      "address": "0xb6F8713F10B0245dd4e83a27911cAcC30b0A26fb"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0xF60ab4c22F9A6e5E6BfaEb561a4096a4b337be35"
+    },
+    {
+      "kind": "Credit",
+      "address": "0xd66A9A5218F0f845a3A7597318755f86bA24cc4B"
+    },
+    {
+      "kind": "Pool",
+      "address": "0x92b740763eBA67e19a033be83CA8cF7E5217D71b"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x4846e488a600Cc584413d2d30Eb4a2dd34587EfA"
+    },
+    {
+      "kind": "Credit",
+      "address": "0x93b2D8C450A61990A61808c06bD208c796e0585C"
+    },
+    {
+      "kind": "Pool",
+      "address": "0x30675E45b74Dd6078FD00eA0a3EECCF51FdF2622"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x00A375e1Cf411eC005dd4a10c28cBaD8CCD9a062"
+    }
+  ]
+}
