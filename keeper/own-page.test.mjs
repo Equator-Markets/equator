@@ -51,8 +51,10 @@ test("with a timelock the page accepts the timelock alone, and lists the four as
   assert.deepEqual(page.contracts, { Timelock: TL });
   assert.deepEqual(page.set, { PriceModule: file.priceModule, Credit: file.credit, Pool: file.pool, OTC: file.otc });
   assert.equal(page.timelock, TL);
-  // without one the page is as before: the three are accepted directly, and there are no timelock calls
-  const before = pageOf(buildPage(template, file));
+  // without one the page is as before: the three are accepted directly, and there are no timelock calls (the
+  // committed production.json names a timelock since the 18 December deployment, so it is taken out here)
+  const { timelock: _tl, ...noTimelock } = file;
+  const before = pageOf(buildPage(template, noTimelock));
   assert.deepEqual(Object.keys(before.contracts), ["PriceModule", "Credit", "Pool"]);
   assert.equal(before.timelock, undefined);
   assert.equal(before.calls, undefined);

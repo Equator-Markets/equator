@@ -1,10 +1,11 @@
 {
   "chainId": 99901,
   "production": true,
-  "credit": "0xF030306705DF1071d08e79B455429349D57DbB30",
-  "pool": "0xA8b7eD9FD786fae1d5Bc3086b3fBdbb6DF3eF8Aa",
-  "priceModule": "0x1D39a32c70188822a0367dE74042fE3C00548885",
-  "otc": "0xF113AC31F8F02589E3C15459239bAd435b39d878",
+  "credit": "0xEbF5965005444060BB132f981A6dCd2144f214D1",
+  "pool": "0xF7E8fb89C69b1665cEE6375090301014D44F3489",
+  "priceModule": "0x3a571bc10Bc533eb5fA68CbE04DBa9250dd2cA0d",
+  "otc": "0x9b8430BCd64F5B307110F01bd85Dc9c68f6eC9bD",
+  "timelock": "0xcc06C2E1C4C4b7d7dE6a70B84B343E621aD27625",
   "tokens": {
     "USDC": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
     "WHYPE": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
@@ -13,27 +14,29 @@
   },
   "feeds": {
     "USDC": "0x2FbeCf9CbaE5eD176751671669d28970E17F884F",
-    "WHYPE": "0xC77ebe5af6Dc3f5183f26779aE25124393963Aa7",
-    "KNTQ": "0x42b86EB78E7c7cCc78068Ebcc148328b59B71ba2"
+    "WHYPE": "0xC77ebe5af6Dc3f5183f26779aE25124393963Aa7"
   },
   "keeper": "0x24Bc95b382bfCD90aD0c96E6C932C5f8D3449764",
   "feeRecipient": "0x14cac467e259218aDFcf30b69a98d1CB3d89B035",
   "pendingOwner": "0xCA194075e37Dd89dab0ac11a7adc569cd05855Ec",
   "owner": "0xCA194075e37Dd89dab0ac11a7adc569cd05855Ec",
-  "ownerNote": "3-of-4 Safe; the PriceModule, Credit, Pool and OTC deployed on 16 December 2026 (audit 3, fix plan v7, PR 49) were deployed with it as the pending owner; it accepts them, and the 14 December set stays paused",
+  "ownerNote": "3-of-4 Safe; the OwnerTimelock deployed on 18 December 2026 owns the PriceModule, Credit, Pool and OTC of that day and was deployed with the Safe as its pending owner; the Safe accepts it, and the 16 December set stays paused",
   "deployer": "0xd7BE71F583DC6Caa4C114F3a59C0F6B2e6ae174c",
-  "fromBlock": 25579617,
-  "poolFromBlock": 25579617,
+  "startBlock": 27159998,
+  "deployTx": {
+    "PriceModule": "0x8712ddefffcee5bda99e0646d812c350fe3efb5ba12ba8e4fc4e62ed8b870e8c",
+    "EquatorCredit": "0x0cc3cc287f90806a33551b77a764cb3ff96b9a4d16dc219947a5252523aa4e08",
+    "EquatorPool": "0x16d9ef8488337fcbb1346ba68410a056326987bf19e90290c54522ccdf94a5e3",
+    "EquatorOTC": "0x18611dd9c521f91f0737616b9075168ba0e633c4238c214390b62c0e651c6a86",
+    "OwnerTimelock": "0x806a066a72bb7f55a03f63e57f26a91d50d382e0ce3ab1d034644df39ecd7b69"
+  },
+  "fromBlock": 27160428,
+  "poolFromBlock": 27160428,
   "keeperTokens": [
     {
       "address": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
       "hl": "HYPE",
       "market": "perp"
-    },
-    {
-      "address": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
-      "hl": "KNTQ",
-      "market": "spot"
     },
     {
       "address": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
@@ -42,10 +45,10 @@
     }
   ],
   "replaces": {
-    "credit": "0x803327CC24Cf24cC32f944f7138A07b8B418a28c",
-    "pool": "0xC2C4150D89055DA0Ec17db9D9FAb82ad87352a0D",
-    "priceModule": "0x2eebc614a77103E35DDb01e586806374BB57cdda",
-    "otc": "0x9648eA9dC4ED086DC3DcfC22ffD9a42ebba88B6a"
+    "credit": "0xF030306705DF1071d08e79B455429349D57DbB30",
+    "pool": "0xA8b7eD9FD786fae1d5Bc3086b3fBdbb6DF3eF8Aa",
+    "priceModule": "0x1D39a32c70188822a0367dE74042fE3C00548885",
+    "otc": "0xF113AC31F8F02589E3C15459239bAd435b39d878"
   },
   "earlier": [
     {
@@ -139,6 +142,22 @@
     {
       "kind": "PriceModule",
       "address": "0x00A375e1Cf411eC005dd4a10c28cBaD8CCD9a062"
+    },
+    {
+      "kind": "Credit",
+      "address": "0x803327CC24Cf24cC32f944f7138A07b8B418a28c"
+    },
+    {
+      "kind": "Pool",
+      "address": "0xC2C4150D89055DA0Ec17db9D9FAb82ad87352a0D"
+    },
+    {
+      "kind": "PriceModule",
+      "address": "0x2eebc614a77103E35DDb01e586806374BB57cdda"
+    },
+    {
+      "kind": "OTC",
+      "address": "0x9648eA9dC4ED086DC3DcfC22ffD9a42ebba88B6a"
     }
   ]
 }

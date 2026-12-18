@@ -1,38 +1,17 @@
 {
   "version": "1.0",
   "chainId": "99901",
-  "createdAt": 1797384904521,
+  "createdAt": 1797596123386,
   "meta": {
-    "name": "Equator: accept ownership of the audit 3 contracts",
-    "description": "acceptOwnership() on PriceModule 0x1D39a32c70188822a0367dE74042fE3C00548885, EquatorCredit 0xF030306705DF1071d08e79B455429349D57DbB30, EquatorPool 0xA8b7eD9FD786fae1d5Bc3086b3fBdbb6DF3eF8Aa, EquatorOTC 0xF113AC31F8F02589E3C15459239bAd435b39d878",
+    "name": "Equator: accept ownership of the timelock that owns the contracts",
+    "description": "acceptOwnership() on OwnerTimelock 0xcc06C2E1C4C4b7d7dE6a70B84B343E621aD27625",
     "txBuilderVersion": "1.16.5",
     "createdFromSafeAddress": "0xCA194075e37Dd89dab0ac11a7adc569cd05855Ec",
     "createdFromOwnerAddress": ""
   },
   "transactions": [
     {
-      "to": "0x1D39a32c70188822a0367dE74042fE3C00548885",
-      "value": "0",
-      "data": "0x79ba5097",
-      "contractMethod": null,
-      "contractInputsValues": null
-    },
-    {
-      "to": "0xF030306705DF1071d08e79B455429349D57DbB30",
-      "value": "0",
-      "data": "0x79ba5097",
-      "contractMethod": null,
-      "contractInputsValues": null
-    },
-    {
-      "to": "0xA8b7eD9FD786fae1d5Bc3086b3fBdbb6DF3eF8Aa",
-      "value": "0",
-      "data": "0x79ba5097",
-      "contractMethod": null,
-      "contractInputsValues": null
-    },
-    {
-      "to": "0xF113AC31F8F02589E3C15459239bAd435b39d878",
+      "to": "0xcc06C2E1C4C4b7d7dE6a70B84B343E621aD27625",
       "value": "0",
       "data": "0x79ba5097",
       "contractMethod": null,
