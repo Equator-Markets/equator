@@ -1,8 +1,9 @@
 // The watcher's rules (audit 3, fix plan v7 change 6). Run with: npm test (in watcher).
 import test from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { ethers } from "ethers";
-import { shouldArm, makeStuckF, gapBps, problemsOf, capLevel, describeCall, ownerEventText, usdcCheck, pick, OWNER_CALLS } from "./watcher.mjs";
+import { shouldArm, makeStuckF, gapBps, problemsOf, capLevel, describeCall, ownerEventText, usdcCheck, pick, makeAlerts, OWNER_CALLS } from "./watcher.mjs";
 
 const p = (x) => BigInt(Math.round(x * 1e6)) * 10n ** 12n;
 
@@ -138,4 +139,124 @@ test("health: an unknown reading is a problem, never fine (ZC-I-07, ZC-I-14)", (
   assert.deepEqual(problemsOf({ tokens: [row], usdc: { state: "off", devBps: 250 } }), ["RedStone's USDC answer is 2.5% from the market rate: turn route B off"]);
   assert.deepEqual(problemsOf({ tokens: [row], usdc: { state: "fine", devBps: 2 } }), []);
   assert.deepEqual(problemsOf({ tokens: [row], usdc: null }), []);
+});
+
+// ---------------------------------------------------------------- the alert sender
+/** A webhook that answers from a script: "ok", a status number, [status, retryAfter], or "down" (the request throws). */
+function hookOf(script) {
+  const got = [];
+  const waits = [];
+  const logs = [];
+  const post = async (_url, text) => {
+    got.push(text);
+    const a = script.length ? script.shift() : "ok";
+    if (a === "down") throw new Error("fetch failed");
+    const [status, retryAfter] = Array.isArray(a) ? a : [a === "ok" ? 200 : a];
+    return { ok: status >= 200 && status < 300, status, headers: { get: (h) => (h === "retry-after" ? retryAfter ?? null : null) } };
+  };
+  return { got, waits, logs, opts: { webhook: "http://hook/", post, wait: async (ms) => void waits.push(ms), log: (x) => logs.push(x) } };
+}
+
+test("an alert that did not arrive is sent again, and the ones behind it keep their order", async () => {
+  const h = hookOf(["down", "down", "ok"]);
+  const a = makeAlerts(h.opts);
+  a.send("first");
+  a.send("second");
+  a.send("third");
+  await a.idle();
+  assert.deepEqual(h.got, ["first", "first", "first", "second", "third"]);
+  assert.deepEqual(h.waits, [1000, 2000]);
+  assert.deepEqual(a.state, { queued: 0, lost: 0, lastLostAt: null });
+});
+
+test("a rate limit and a server error count as not arrived; Retry-After is kept, up to the limit", async () => {
+  const h = hookOf([[429, "7"], [429, "600"], 503, 408, "ok"]);
+  const a = makeAlerts(h.opts);
+  a.send("x");
+  await a.idle();
+  assert.equal(h.got.length, 5);
+  assert.deepEqual(h.waits, [7000, 30_000, 4000, 8000]);
+  assert.equal(a.state.lost, 0);
+});
+
+test("an alert is given up after five tries, counted and logged, and the next one still goes out", async () => {
+  const h = hookOf(["down", "down", 500, "down", "down"]);
+  const a = makeAlerts(h.opts);
+  a.send("gone");
+  a.send("next");
+  await a.idle();
+  assert.deepEqual(h.got, ["gone", "gone", "gone", "gone", "gone", "next"]);
+  assert.deepEqual(h.waits, [1000, 2000, 4000, 8000]);
+  assert.equal(a.state.lost, 1);
+  assert.ok(a.state.lastLostAt > 0);
+  assert.ok(h.logs.some((l) => /^alert lost \(fetch failed, 5 tries\): gone$/.test(l)));
+});
+
+test("a webhook that refuses the request itself is not tried again", async () => {
+  const h = hookOf([404]);
+  const a = makeAlerts(h.opts);
+  a.send("bad hook");
+  a.send("after");
+  await a.idle();
+  assert.deepEqual(h.got, ["bad hook", "after"]);
+  assert.deepEqual(h.waits, []);
+  assert.equal(a.state.lost, 1);
+});
+
+test("the sender starts again after it has gone quiet, and nothing is sent without a webhook", async () => {
+  const h = hookOf([]);
+  const a = makeAlerts(h.opts);
+  a.send("one");
+  await a.idle();
+  a.send("two");
+  await a.idle();
+  assert.deepEqual(h.got, ["one", "two"]);
+  const none = hookOf([]);
+  const b = makeAlerts({ ...none.opts, webhook: undefined });
+  b.send("nobody");
+  await b.idle();
+  assert.deepEqual(none.got, []);
+});
+
+test("with too many waiting, the oldest waiting alert is dropped and counted, not the one being sent", async () => {
+  const h = hookOf([]);
+  let release;
+  const held = new Promise((r) => (release = r));
+  const post = h.opts.post;
+  const a = makeAlerts({ ...h.opts, maxQueue: 3, post: async (u, t) => (await held, post(u, t)) });
+  for (const t of ["a", "b", "c", "d"]) a.send(t);
+  assert.equal(a.state.queued, 3);
+  release();
+  await a.idle();
+  assert.deepEqual(h.got, ["a", "c", "d"]);
+  assert.equal(a.state.lost, 1);
+  assert.ok(h.logs.includes("alert lost (too many waiting): b"));
+});
+
+test("against a real webhook: a dropped connection and a rate limit are tried again, and the alert arrives once", async () => {
+  let n = 0;
+  const arrived = [];
+  const hook = http.createServer((req, res) => {
+    let b = "";
+    req.on("data", (d) => (b += d));
+    req.on("end", () => {
+      n++;
+      if (n === 1) return req.socket.destroy();
+      if (n === 2) return res.writeHead(429, { "retry-after": "0" }).end();
+      arrived.push(JSON.parse(b));
+      res.writeHead(204).end();
+    });
+  });
+  await new Promise((r) => hook.listen(0, "127.0.0.1", r));
+  try {
+    const a = makeAlerts({ webhook: `http://127.0.0.1:${hook.address().port}/`, baseMs: 5, log: () => {} });
+    a.send("route B armed");
+    a.send("closed again");
+    await a.idle();
+    assert.equal(n, 4);
+    assert.deepEqual(arrived, [{ text: "route B armed", content: "route B armed" }, { text: "closed again", content: "closed again" }]);
+    assert.equal(a.state.lost, 0);
+  } finally {
+    hook.close();
+  }
 });

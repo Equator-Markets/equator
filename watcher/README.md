@@ -19,7 +19,7 @@ the keeper is down, and alerts on what the keeper can't report about itself.
 - **Route B on an old answer.** While route B is open and RedStone's answer for the token is older than `ROUTE_B_WARN_AGE` (60 s).
 - **USDC against the market** (ZC-M-35). Route B divides a dated WHYPE answer by an undated USDC answer. While the keeper has been silent for `KEEPER_SILENCE`, or a route is armed or open, the watcher compares RedStone's USDC answer with the market rate from two independent sources (Kraken and Bitstamp by default). It alerts at 1% apart, and at 2% tells the Safe to turn route B off (`setRouteB(token, false)`, instant through the timelock). The worst source counts.
 - **Unknown is not fine** (ZC-I-07, ZC-I-14). Every reading has three states. A value that could not be read (F, the keeper's price for a token, a feed's age, the market rate, the owner) is reported as unknown on `/health` and in the alert, and never ends an alert as if the problem had gone. Old feed answers, USDC's included, go to the alert webhook and not only to `/health`.
-- **`GET /health`**: 503 with the reasons while any of those holds, or while a round has not completed recently.
+- **`GET /health`**: 503 with the reasons while any of those holds, or while a round has not completed recently. `alerts` on it counts the alerts still waiting to be sent and the ones given up (`lost`); a lost alert is in the service log with its text.
 
 K comes from the keeper's `GET /prices` (`KEEPER_URL`). Without it the gap and stuck-F alerts are off.
 
@@ -38,7 +38,7 @@ K comes from the keeper's `GET /prices` (`KEEPER_URL`). Without it the gap and s
 | `USDC_ADDRESS` | The Pool's asset, for the backstop balance |
 | `MIN_GAS` / `MIN_GAS_WATCHER` | HYPE floors for the keeper's wallets / its own: 0.5 / 0.05 |
 | `BACKSTOP_MIN_USDC` | Backstop USDC floor: 1 |
-| `ALERT_WEBHOOK` | Slack/Discord-compatible webhook |
+| `ALERT_WEBHOOK` | Slack/Discord-compatible webhook. Alerts are sent one at a time, in order; one that does not arrive (no connection, a timeout, a rate limit, a server error) is sent again, up to five tries with growing waits |
 | `POLL_MS` / `STUCK_F_MS` / `FEED_AGE_WARN` | 15000 / 300000 / 0.8 |
 | `CAP_WARN_BPS` | Cap levels to alert at, in bps: `8000,9500` |
 | `PORT` / `FROM_BLOCK` | 8081 / the head at start |

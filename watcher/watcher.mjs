@@ -38,7 +38,7 @@
 //   USDC_ADDRESS       the Pool's asset, for the keeper's backstop balance
 //   MIN_GAS            HYPE under which a wallet is alerted, default 0.5 (the watcher's own: MIN_GAS_WATCHER, 0.05)
 //   BACKSTOP_MIN_USDC  backstop USDC (whole units) under which it is alerted, default 1
-//   ALERT_WEBHOOK      Slack/Discord-compatible webhook ({text, content})
+//   ALERT_WEBHOOK      Slack/Discord-compatible webhook ({text, content}); an alert that does not arrive is sent again
 //   POLL_MS            default 15000
 //   STUCK_F_MS         default 300000
 //   FEED_AGE_WARN      share of feedMaxAge at which a feed answer is alerted as old, default 0.8
@@ -252,6 +252,67 @@ export function problemsOf(r) {
   return out;
 }
 
+/** One POST to the webhook, with a timeout: a webhook that hangs can't hold the queue for long. */
+const postAlert = (webhook, text) => fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text }), signal: AbortSignal.timeout(5000) });
+
+/**
+ * The alert sender. `send` returns at once and nothing waits on it. Alerts leave one at a time, in the order they were
+ * raised, and one that did not arrive is sent again before the next: after a refused connection or a timeout, and after
+ * an answer of 408, 429 or 5xx (a rate limit counts as not arrived, and its Retry-After is kept, up to `maxMs`). The
+ * waits double from `baseMs`. An alert is given up after `tries` attempts, or at once on another 4xx (the webhook
+ * itself is wrong, and trying again would only hold the ones behind it); it is then counted in `lost` and logged, and
+ * /health shows the count. With more than `maxQueue` waiting, the oldest waiting one is dropped and counted too.
+ */
+export function makeAlerts({ webhook, post = postAlert, wait = sleep, log = console.error, tries = 5, baseMs = 1000, maxMs = 30_000, maxQueue = 500 }) {
+  const queue = [];
+  const state = { queued: 0, lost: 0, lastLostAt: null };
+  let running = null;
+  const lose = (text, why) => {
+    state.lost++;
+    state.lastLostAt = Date.now();
+    log(`alert lost (${why}): ${text}`);
+  };
+  const one = async (text) => {
+    for (let i = 1; ; i++) {
+      let why;
+      let after = 0;
+      try {
+        const r = await post(webhook, text);
+        r.body?.cancel?.().catch(() => {});
+        if (r.ok) return;
+        why = `HTTP ${r.status}`;
+        if (r.status !== 408 && r.status !== 429 && r.status < 500) return lose(text, why);
+        after = Number(r.headers?.get?.("retry-after")) * 1000 || 0;
+      } catch (e) {
+        why = e.message;
+      }
+      if (i >= tries) return lose(text, `${why}, ${tries} tries`);
+      log(`alert failed (${why}), try ${i} of ${tries}`);
+      await wait(Math.min(maxMs, Math.max(after, baseMs * 2 ** (i - 1))));
+    }
+  };
+  const run = async () => {
+    while (queue.length) {
+      await one(queue[0]);
+      queue.shift();
+      state.queued = queue.length;
+    }
+    running = null;
+  };
+  return {
+    state,
+    send(text) {
+      if (!webhook) return;
+      if (queue.length >= maxQueue) lose(queue.splice(1, 1)[0], "too many waiting");
+      queue.push(text);
+      state.queued = queue.length;
+      running ??= run();
+    },
+    /** Resolves when nothing is waiting. For the tests. */
+    idle: () => running ?? Promise.resolve(),
+  };
+}
+
 const env = (k, d) => {
   const v = process.env[k] ?? d;
   if (v === undefined || v === "") throw new Error(`missing env ${k}`);
@@ -301,10 +362,10 @@ async function main() {
   const silenceS = Number(await pm.KEEPER_SILENCE());
   const delayS = Number(await pm.ARM_DELAY());
 
+  const alerts = makeAlerts({ webhook });
   const alert = (text) => {
     console.log(text);
-    if (!webhook) return;
-    fetch(webhook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, content: text }), signal: AbortSignal.timeout(5000) }).catch((e) => console.error("alert failed", e.message));
+    alerts.send(text);
   };
   const said = new Map();
   const alertEvery = (key, everyMs, text) => {
@@ -523,7 +584,7 @@ async function main() {
       }
     }
     const r = { tokens: rows, lowWallets, errors, usdc: usdcState };
-    return { ok: problemsOf(r).length === 0, problems: problemsOf(r), at: Date.now(), block: toBlock, tokens: rows.map((x) => ({ ...x, bandBps: Number(x.bandBps), gapBps: Number(x.gapBps), fallBps: Number(x.fallBps) })), caps, usdc: usdcState, timelock: tl ? tl.target : null, scheduled: [...scheduled.values()].map((c) => ({ call: c.what, readyAt: c.readyAt })), watcher: wallet.address };
+    return { ok: problemsOf(r).length === 0, problems: problemsOf(r), at: Date.now(), block: toBlock, tokens: rows.map((x) => ({ ...x, bandBps: Number(x.bandBps), gapBps: Number(x.gapBps), fallBps: Number(x.fallBps) })), caps, usdc: usdcState, timelock: tl ? tl.target : null, scheduled: [...scheduled.values()].map((c) => ({ call: c.what, readyAt: c.readyAt })), alerts: { ...alerts.state }, watcher: wallet.address };
   };
 
   http
